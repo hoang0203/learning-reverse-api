@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Easy HMAC API Demo</title>
+    <style>
+      body {
+        max-width: 760px;
+        margin: 32px auto;
+        padding: 0 16px;
+        color: #172033;
+        background: #f3f6fb;
+        font-family: system-ui, sans-serif;
+      }
+
+      form, #result, .notice {
+        display: grid;
+        gap: 14px;
+        margin: 20px 0;
+        padding: 20px;
+        border: 1px solid #d8dfeb;
+        border-radius: 10px;
+        background: #fff;
+      }
+
+      .notice { background: #fff9e8; }
+      label { display: grid; gap: 6px; font-weight: 600; }
+      input, select, textarea, button {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #bbc6d6;
+        border-radius: 6px;
+        font: inherit;
+      }
+
+      textarea { min-height: 100px; font-family: monospace; }
+      button { cursor: pointer; }
+      button[type="submit"] { color: #fff; background: #155eef; }
+      .status { display: none; padding: 10px; white-space: pre-wrap; }
+      .status.error { display: block; color: #9c1c1c; background: #fff0f0; }
+      .status.success { display: block; color: #126338; background: #eaf8ef; }
+      pre { overflow-wrap: anywhere; white-space: pre-wrap; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <h1>Easy HMAC API Demo</h1>
+    <p>Thử tạo signature trong trình duyệt rồi gửi request đến API local.</p>
+    <aside class="notice">
+      Demo học tập: secret nhập ở đây được dùng trong trình duyệt và có thể xem
+      qua DevTools. Chỉ dùng với server local của bạn; không dùng secret thật.
+    </aside>
+
+    <form id="request-form" novalidate>
+      <label>
+        API key ID
+        <input id="api-key-id" value="demo-key-123" required>
+      </label>
+      <label>
+        Shared secret
+        <input id="secret" type="password" autocomplete="off" required>
+      </label>
+      <label>
+        Request
+        <select id="request-type">
+          <option value="GET">GET /api/secret-data</option>
+          <option value="POST">POST /api/echo-signed</option>
+        </select>
+      </label>
+      <label>
+        Timestamp (milliseconds)
+        <input id="timestamp" inputmode="numeric" required>
+      </label>
+      <div>
+        <button id="refresh-timestamp" type="button">Dùng thời gian hiện tại</button>
+        <button id="expired-timestamp" type="button">Dùng timestamp cũ</button>
+      </div>
+      <label id="body-field" hidden>
+        JSON body
+        <textarea id="body">{ "hello": "world", "n": 7 }</textarea>
+      </label>
+      <button id="send-button" type="submit">Tạo signature và gửi</button>
+      <div id="status" class="status" role="alert" aria-live="polite"></div>
+    </form>
+
+    <section id="result" hidden>
+      <h2>Signing string</h2>
+      <pre id="signing-string"></pre>
+      <h2>X-Signature</h2>
+      <pre id="signature"></pre>
+      <h2>Response</h2>
+      <pre id="response"></pre>
+    </section>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "signed-api-demo-server",
+  "version": "1.0.0",
+  "description": "Demo API that verifies HMAC request signatures before returning data",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
