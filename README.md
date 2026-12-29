@@ -10,29 +10,34 @@ requests with Python, and then exploring a session-cookie flow.
 
 ## Configure the local demo secret
 
-The server reads `REVERSE_API_SECRET` from the environment. Do not commit a
-real secret. In PowerShell, set a local practice value before starting the
-server:
+The server loads `REVERSE_API_SECRET` from a project-root `.env` file using
+`dotenv`, or from the process environment. Create `.env` with a local practice
+value; `.gitignore` keeps this file out of Git:
 
 ```powershell
-$env:REVERSE_API_SECRET = "your-local-demo-secret"
+REVERSE_API_SECRET=your-local-demo-secret
+```
+
+Install the Node dependencies and start the server:
+
+```powershell
 npm install
 npm start
 ```
 
 The server listens on http://localhost:8003. Keep this terminal open.
 
-For the Python clients, create and activate a virtual environment in another
-terminal, then install the dependency:
+In another terminal, create a Python virtual environment and install the
+client dependencies:
 
 ```powershell
 py -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-$env:REVERSE_API_SECRET = "your-local-demo-secret"
 ```
 
-Use the same local value in both terminals.
+The hard-level Python clients load the same `.env` file. For scripts that do
+not load `.env`, set `$env:REVERSE_API_SECRET` in that terminal.
 
 ## Easy-level: observe and reproduce HMAC requests
 
@@ -53,6 +58,13 @@ The easy-level branch walks through this flow:
 7. Send a fresh GET using `get_secret_data.py`, then a signed POST using
    `post_echo.py`. The POST body must match the JSON string used in the signing
    input.
+
+These scripts are from the `easy-level` branch. Switch to that branch before
+running them:
+
+```powershell
+git switch easy-level
+```
 
 Example:
 
@@ -86,7 +98,29 @@ Requests identified as Microsoft Edge by User-Agent or client hints receive
 HTTP 403. User-Agent checks can be spoofed and are not a security boundary.
 This project is for local learning, not production authentication.
 
+### Explore a signed POST with Python
+
+Use the browser's hard-level UI and DevTools **Network** to inspect a successful
+`POST /api/session/echo-signed` request:
+
+1. Note the request method, exact path, JSON body, and the `X-Nonce`,
+   `X-Timestamp`, and `X-Bogus` headers. The browser obtains a fresh challenge
+   before sending the POST.
+2. Follow the request in `public/app.js` and observe that the signing message
+   joins the nonce, method, exact path, timestamp, and compact JSON body with
+   newline characters.
+3. Run `python post_echo.py`. It logs in, keeps the session cookie in one
+   `httpx.Client`, obtains a fresh nonce, signs a sample JSON body, and sends
+   that same body to the echo endpoint.
+4. Confirm the response is HTTP 200 and that `youSent` matches the sample body.
+   Change the `BODY` value in `post_echo.py` and compare the request and echoed
+   response.
+
+The challenge nonce is short-lived and one-time-use. The script fetches a new
+one for each run; do not reuse a nonce after a failed signature check.
+
 ## Python dependencies
 
-Python clients use `httpx`; install it with `pip install -r requirements.txt`.
-The HMAC helpers use Python's standard-library `hmac` and `hashlib`.
+Python clients use `httpx` and `python-dotenv`; install them with
+`pip install -r requirements.txt`. Hashing and HMAC use Python's standard
+library modules.

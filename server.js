@@ -20,6 +20,7 @@
  *     resending it later).
  */
 
+require('dotenv').config();
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
