@@ -1,27 +1,29 @@
-# Easy-level: Reverse API learning demo
+# Reverse API Learning Demo
 
-A local demo for observing browser requests and reproducing them with Python
-and `httpx`.
+A local learning project for observing HTTP requests, recreating HMAC-signed
+requests with Python, and then exploring a session-cookie flow.
 
-## Requirements and setup
+## Requirements
 
 - Node.js 18 or newer
 - Python 3.10 or newer
 
-Install the Node dependency and set a local practice secret in the server
-terminal:
+## Configure the local demo secret
+
+The server reads `REVERSE_API_SECRET` from the environment. Do not commit a
+real secret. In PowerShell, set a local practice value before starting the
+server:
 
 ```powershell
-npm install
 $env:REVERSE_API_SECRET = "your-local-demo-secret"
+npm install
 npm start
 ```
 
-Open http://localhost:8003. The server and browser form must use the same
-secret. The secret is intentionally entered in the local browser demo; do not
-use a real credential or send it to a third-party site.
+The server listens on http://localhost:8003. Keep this terminal open.
 
-Set up the Python client in another terminal:
+For the Python clients, create and activate a virtual environment in another
+terminal, then install the dependency:
 
 ```powershell
 py -m venv venv
@@ -30,53 +32,61 @@ pip install -r requirements.txt
 $env:REVERSE_API_SECRET = "your-local-demo-secret"
 ```
 
-## Reverse the GET request step by step
+Use the same local value in both terminals.
 
-1. Open DevTools and select **Network**. Submit the page's GET request and
-   select the successful `secret-data` row.
-2. Record the request URL, method, all request headers, status, and response.
-   This GET has no request body or query string. At first, do not assume any
-   header is unnecessary.
-3. Use **Copy → Copy as cURL (cmd)** twice and compare the copies locally in
-   VS Code. Keep the inputs and timestamp unchanged for this comparison.
-   Headers such as `If-None-Match` may change independently of the signature.
-4. Change only the timestamp, then send again. Observe whether the signature
-   changes. Restore a current timestamp before making a successful request.
-5. Change only the shared secret and send again; observe the server's error.
-   Restore the correct local demo secret afterward.
-6. Add a query such as `?probe=1` to the URL while keeping the old signature.
-   Observe whether the server accepts the modified request.
-7. Follow the request's **Initiator** tab and call stack. Open the frame for
-   the page's script, set a breakpoint where the signature is assigned, and
-   step into the function. Observe the signing input, algorithm, output bytes,
-   and conversion to hexadecimal.
-8. Use `check_signature.py` to see whether Python reproduces the signature
-   from one captured successful GET. Enter the timestamp and signature from
-   that same request when prompted.
+## Easy-level: observe and reproduce HMAC requests
 
-Do not share copied cURL commands or screenshots containing cookies, secrets,
-or signatures.
+The easy-level branch walks through this flow:
 
-## Reproduce the requests with Python
+1. Open the demo page and use DevTools **Network** to capture a successful
+   `GET /api/secret-data` request.
+2. Record its method, full URL, query string if any, request headers, body
+   (GET has none here), status, and response. Initially, do not assume which
+   headers can be omitted.
+3. Compare two requests with the same inputs. Notice which changing headers
+   affect the result and which do not.
+4. Change only the timestamp, then only the shared secret, then the URL. Check
+   how the signature and server response change.
+5. Follow the request's **Initiator** and call stack in DevTools. Step through
+   the client code to observe HMAC-SHA256 and how the output bytes become hex.
+6. Recreate the captured GET signature locally with `check_signature.py`.
+7. Send a fresh GET using `get_secret_data.py`, then a signed POST using
+   `post_echo.py`. The POST body must match the JSON string used in the signing
+   input.
 
-With the server still running and the Python environment activated:
+Example:
 
 ```powershell
+python check_signature.py
 python get_secret_data.py
 python post_echo.py
 ```
 
-The GET script signs a fresh timestamp. The POST script serializes the JSON
-body compactly and signs the exact body string it sends.
+Set `REVERSE_API_SECRET` in the Python terminal first. The signature-check
+script prompts for the timestamp and signature from the same captured request.
 
-## What the easy demo teaches
+## Hard-level: session cookie and X-Bogus demo
 
-- A browser request includes more than the fields visible in a form.
-- Only controlled comparisons can show which changes affect a signature.
-- HMAC-SHA256 uses a secret and an exact signing string; the secret itself is
-  not sent in the API request headers.
-- Method, path, timestamp, and body must match the signing input.
-- A signature is not encryption. This local browser demo exposes its inputs
-  and client-side code to the person using it.
+The browser UI demonstrates a separate flow:
 
-Use the API only on this local demo or on systems you are authorized to test.
+1. Enter the shared secret once. The server validates it and issues an
+   `HttpOnly`, `SameSite=Strict` session cookie.
+2. The browser requests a one-time nonce from `/api/session/challenge`.
+3. It builds `X-Bogus` as a SHA-256 hash of the nonce, method, path, timestamp,
+   and compact JSON body.
+4. The server checks the session, timestamp, one-time nonce, and hash.
+
+This custom `X-Bogus` is a public demo hash, not encryption and not a
+third-party algorithm. The session cookie is the authenticated session; the
+hash binds one request to its nonce. The login secret is visible in the
+browser's own DevTools during the login request, but is not embedded in the
+frontend bundle or sent with subsequent data requests.
+
+Requests identified as Microsoft Edge by User-Agent or client hints receive
+HTTP 403. User-Agent checks can be spoofed and are not a security boundary.
+This project is for local learning, not production authentication.
+
+## Python dependencies
+
+Python clients use `httpx`; install it with `pip install -r requirements.txt`.
+The HMAC helpers use Python's standard-library `hmac` and `hashlib`.

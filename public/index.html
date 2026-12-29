@@ -3,96 +3,187 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Easy HMAC API Demo</title>
+    <title>Cookie + X-Bogus Demo</title>
     <style>
-      body {
-        max-width: 760px;
-        margin: 32px auto;
-        padding: 0 16px;
+      :root {
+        color-scheme: light;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
         color: #172033;
         background: #f3f6fb;
-        font-family: system-ui, sans-serif;
       }
 
-      form, #result, .notice {
-        display: grid;
-        gap: 14px;
+      body {
+        margin: 0;
+        padding: 32px 16px;
+      }
+
+      main {
+        width: min(760px, 100%);
+        margin: 0 auto;
+      }
+
+      h1 { margin-bottom: 8px; }
+      p { line-height: 1.5; }
+
+      .notice, .panel {
         margin: 20px 0;
         padding: 20px;
         border: 1px solid #d8dfeb;
-        border-radius: 10px;
+        border-radius: 12px;
         background: #fff;
       }
 
-      .notice { background: #fff9e8; }
-      label { display: grid; gap: 6px; font-weight: 600; }
+      .notice {
+        border-color: #f0d48a;
+        background: #fff9e8;
+      }
+
+      form {
+        display: grid;
+        gap: 14px;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      label {
+        display: grid;
+        gap: 6px;
+        font-weight: 600;
+      }
+
       input, select, textarea, button {
         box-sizing: border-box;
         width: 100%;
-        padding: 10px;
+        padding: 10px 12px;
         border: 1px solid #bbc6d6;
-        border-radius: 6px;
+        border-radius: 7px;
         font: inherit;
       }
 
-      textarea { min-height: 100px; font-family: monospace; }
-      button { cursor: pointer; }
-      button[type="submit"] { color: #fff; background: #155eef; }
-      .status { display: none; padding: 10px; white-space: pre-wrap; }
-      .status.error { display: block; color: #9c1c1c; background: #fff0f0; }
-      .status.success { display: block; color: #126338; background: #eaf8ef; }
-      pre { overflow-wrap: anywhere; white-space: pre-wrap; }
+      textarea {
+        min-height: 105px;
+        resize: vertical;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      }
+
+      .timestamp-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      button {
+        width: auto;
+        cursor: pointer;
+      }
+
+      button[type="submit"] {
+        border-color: #155eef;
+        background: #155eef;
+        color: #fff;
+        font-weight: 700;
+      }
+
+      button:disabled {
+        cursor: wait;
+        opacity: .65;
+      }
+
+      .panel-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .status {
+        display: none;
+        padding: 12px;
+        border-radius: 7px;
+        white-space: pre-wrap;
+      }
+
+      .status.error {
+        display: block;
+        color: #9c1c1c;
+        background: #fff0f0;
+      }
+
+      .status.success {
+        display: block;
+        color: #126338;
+        background: #eaf8ef;
+      }
+
+      pre {
+        overflow-x: auto;
+        padding: 12px;
+        border-radius: 7px;
+        background: #f3f6fb;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
       [hidden] { display: none !important; }
+
+      @media (max-width: 560px) {
+        .row { grid-template-columns: 1fr; }
+        body { padding: 20px 12px; }
+      }
     </style>
   </head>
   <body>
-    <h1>Easy HMAC API Demo</h1>
-    <p>Thử tạo signature trong trình duyệt rồi gửi request đến API local.</p>
-    <aside class="notice">
-      Demo học tập: secret nhập ở đây được dùng trong trình duyệt và có thể xem
-      qua DevTools. Chỉ dùng với server local của bạn; không dùng secret thật.
-    </aside>
+    <main>
+      <h1>Cookie + X-Bogus Demo</h1>
+      <p>Đăng nhập một lần, sau đó quan sát session cookie và X-Bogus trong Network.</p>
 
-    <form id="request-form" novalidate>
-      <label>
-        API key ID
-        <input id="api-key-id" value="demo-key-123" required>
-      </label>
-      <label>
-        Shared secret
-        <input id="secret" type="password" autocomplete="off" required>
-      </label>
-      <label>
-        Request
-        <select id="request-type">
-          <option value="GET">GET /api/secret-data</option>
-          <option value="POST">POST /api/echo-signed</option>
-        </select>
-      </label>
-      <label>
-        Timestamp (milliseconds)
-        <input id="timestamp" inputmode="numeric" required>
-      </label>
-      <div>
-        <button id="refresh-timestamp" type="button">Dùng thời gian hiện tại</button>
-        <button id="expired-timestamp" type="button">Dùng timestamp cũ</button>
-      </div>
-      <label id="body-field" hidden>
-        JSON body
-        <textarea id="body">{ "hello": "world", "n": 7 }</textarea>
-      </label>
-      <button id="send-button" type="submit">Tạo signature và gửi</button>
-      <div id="status" class="status" role="alert" aria-live="polite"></div>
-    </form>
+      <aside class="notice">
+        Demo local: shared secret chỉ được gửi trong request đăng nhập và được kiểm tra ở server. Browser vẫn có thể thấy request đăng nhập trong DevTools. Các request tiếp theo dùng cookie HttpOnly và X-Bogus. X-Bogus ở đây là SHA-256 hash có nonce dùng một lần, không phải mã hóa hay thuật toán thật của bên thứ ba.
+      </aside>
 
-    <section id="result" hidden>
-      <h2>Signing string</h2>
-      <pre id="signing-string"></pre>
-      <h2>X-Signature</h2>
-      <pre id="signature"></pre>
-      <h2>Response</h2>
-      <pre id="response"></pre>
-    </section>
+      <section id="login-panel" class="panel">
+        <form id="login-form" novalidate>
+          <label>
+            Shared secret
+            <input id="login-secret" type="password" autocomplete="current-password" required>
+          </label>
+          <button id="login-button" type="submit">Đăng nhập</button>
+          <div id="login-status" class="status" role="alert" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <section id="demo-panel" class="panel" hidden>
+        <div class="panel-heading">
+          <h2>Session đang hoạt động</h2>
+          <button id="logout-button" type="button">Đăng xuất</button>
+        </div>
+        <form id="request-form" novalidate>
+          <label>
+            Request
+            <select id="request-type">
+              <option value="GET">GET /api/session/secret-data</option>
+              <option value="POST">POST /api/session/echo-signed</option>
+            </select>
+          </label>
+
+          <label id="body-field" hidden>
+            JSON body
+            <textarea id="body">{ "hello": "world", "n": 7 }</textarea>
+          </label>
+
+          <button id="send-button" type="submit">Gửi request</button>
+          <div id="status" class="status" role="alert" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <section id="result" class="panel" hidden>
+        <h2>Phản hồi server</h2>
+        <pre id="response"></pre>
+      </section>
+    </main>
     <script src="/app.js" defer></script>
   </body>
 </html>

@@ -1,126 +1,205 @@
-const form = document.querySelector('#request-form');
-const apiKeyIdInput = document.querySelector('#api-key-id');
-const secretInput = document.querySelector('#secret');
+const loginForm = document.querySelector('#login-form');
+const loginSecretInput = document.querySelector('#login-secret');
+const loginPanel = document.querySelector('#login-panel');
+const demoPanel = document.querySelector('#demo-panel');
+const loginStatus = document.querySelector('#login-status');
+const requestForm = document.querySelector('#request-form');
 const requestTypeInput = document.querySelector('#request-type');
-const timestampInput = document.querySelector('#timestamp');
 const bodyField = document.querySelector('#body-field');
 const bodyInput = document.querySelector('#body');
 const statusElement = document.querySelector('#status');
 const resultElement = document.querySelector('#result');
+const responseElement = document.querySelector('#response');
 const sendButton = document.querySelector('#send-button');
 
-function showStatus(message, type) {
-  statusElement.textContent = message;
-  statusElement.className = `status ${type}`;
+function showStatus(element, message, type) {
+  element.textContent = message;
+  element.className = `status ${type}`;
+}
+
+function showAuthenticated(authenticated) {
+  loginPanel.hidden = authenticated;
+  demoPanel.hidden = !authenticated;
+  resultElement.hidden = true;
 }
 
 function updateBodyVisibility() {
   bodyField.hidden = requestTypeInput.value !== 'POST';
 }
 
-function buildSigningString(method, path, timestamp, body) {
-  const bodyString = body && Object.keys(body).length ? JSON.stringify(body) : '';
-  return [method.toUpperCase(), path, timestamp, bodyString].join('\n');
+async function readResponse(response) {
+  const text = await response.text();
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return { error: text || 'Server returned an empty response.' };
+  }
 }
 
-async function sign(secret, signingString) {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
+async function sha256Hex(value) {
+  if (!window.crypto || !window.crypto.subtle) {
+    throw new Error('Trình duyệt không hỗ trợ Web Crypto.');
+  }
+
+  const digest = await window.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(value),
   );
-  const bytes = await crypto.subtle.sign('HMAC', key, encoder.encode(signingString));
-  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
+
+loginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  loginStatus.className = 'status';
+
+  const secret = loginSecretInput.value;
+  if (!secret) {
+    showStatus(loginStatus, 'Vui lòng nhập shared secret.', 'error');
+    return;
+  }
+
+  const loginButton = document.querySelector('#login-button');
+  loginButton.disabled = true;
+
+  try {
+    const response = await fetch('/api/session/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret }),
+    });
+    const data = await readResponse(response);
+
+    if (!response.ok) {
+      showStatus(loginStatus, data && data.error ? data.error : `Đăng nhập thất bại (HTTP ${response.status}).`, 'error');
+      return;
+    }
+
+    loginSecretInput.value = '';
+    showAuthenticated(true);
+    showStatus(statusElement, 'Đăng nhập thành công; session cookie đã được tạo.', 'success');
+  } catch (error) {
+    showStatus(loginStatus, `Không thể kết nối server: ${error.message}`, 'error');
+  } finally {
+    loginButton.disabled = false;
+  }
+});
+
+document.querySelector('#logout-button').addEventListener('click', async () => {
+  try {
+    await fetch('/api/session/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+  } catch (error) {
+    showStatus(statusElement, `Không thể đăng xuất: ${error.message}`, 'error');
+    return;
+  }
+
+  showAuthenticated(false);
+  showStatus(loginStatus, 'Đã đăng xuất.', 'success');
+});
 
 requestTypeInput.addEventListener('change', updateBodyVisibility);
 
-document.querySelector('#refresh-timestamp').addEventListener('click', () => {
-  timestampInput.value = String(Date.now());
-});
-
-document.querySelector('#expired-timestamp').addEventListener('click', () => {
-  timestampInput.value = String(Date.now() - 10 * 60 * 1000);
-});
-
-form.addEventListener('submit', async (event) => {
+requestForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   statusElement.className = 'status';
   resultElement.hidden = true;
 
-  const apiKeyId = apiKeyIdInput.value.trim();
-  const secret = secretInput.value;
-  const timestamp = timestampInput.value.trim();
   const method = requestTypeInput.value;
-  const path = method === 'GET' ? '/api/secret-data' : '/api/echo-signed';
-
-  if (!apiKeyId || !secret || !timestamp) {
-    showStatus('Vui lòng nhập API key ID, shared secret và timestamp.', 'error');
-    return;
-  }
-  if (!/^\d+$/.test(timestamp)) {
-    showStatus('Timestamp phải là số milliseconds hợp lệ.', 'error');
-    return;
-  }
-
+  const path = method === 'GET'
+    ? '/api/session/secret-data'
+    : '/api/session/echo-signed';
   let body;
+  let bodyString = '';
+
   if (method === 'POST') {
     try {
       body = JSON.parse(bodyInput.value);
+      bodyString = body && Object.keys(body).length ? JSON.stringify(body) : '';
     } catch (error) {
-      showStatus(`JSON body không hợp lệ: ${error.message}`, 'error');
+      showStatus(statusElement, `JSON body không hợp lệ: ${error.message}`, 'error');
       return;
     }
   }
 
-  const signingString = buildSigningString(method, path, timestamp, body);
   sendButton.disabled = true;
+  sendButton.textContent = 'Đang tạo X-Bogus và gửi...';
 
   try {
-    const signature = await sign(secret, signingString);
-    document.querySelector('#signing-string').textContent = signingString;
-    document.querySelector('#signature').textContent = signature;
+    const challengeResponse = await fetch('/api/session/challenge', {
+      credentials: 'same-origin',
+    });
+    const challenge = await readResponse(challengeResponse);
+    if (!challengeResponse.ok) {
+      showStatus(
+        statusElement,
+        challenge && challenge.error ? challenge.error : `Không lấy được challenge (HTTP ${challengeResponse.status}).`,
+        'error',
+      );
+      if (challengeResponse.status === 401) showAuthenticated(false);
+      return;
+    }
+
+    const timestamp = String(Date.now());
+    const bogusMessage = [
+      challenge.nonce,
+      method,
+      path,
+      timestamp,
+      bodyString,
+    ].join('\n');
+    const bogus = await sha256Hex(bogusMessage);
 
     const response = await fetch(path, {
       method,
+      credentials: 'same-origin',
       headers: {
-        'X-Api-Key-Id': apiKeyId,
         'X-Timestamp': timestamp,
-        'X-Signature': signature,
+        'X-Nonce': challenge.nonce,
+        'X-Bogus': bogus,
         ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
       },
-      ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
+      ...(method === 'POST' ? { body: bodyString } : {}),
     });
 
-    const text = await response.text();
-    let data;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = { error: text || 'Server returned an empty response.' };
-    }
-
-    document.querySelector('#response').textContent = JSON.stringify(data, null, 2);
+    const data = await readResponse(response);
+    responseElement.textContent = JSON.stringify(data, null, 2);
     resultElement.hidden = false;
 
     if (!response.ok) {
       showStatus(
-        data && data.error ? `Server từ chối request: ${data.error}` : `HTTP ${response.status}`,
+        statusElement,
+        data && data.error ? `Server từ chối request: ${data.error}` : `Request thất bại (HTTP ${response.status}).`,
         'error',
       );
+      if (response.status === 401 && data && data.error && data.error.startsWith('Session')) {
+        showAuthenticated(false);
+      }
       return;
     }
 
-    showStatus(`Request thành công (HTTP ${response.status}).`, 'success');
+    showStatus(statusElement, `Request thành công (HTTP ${response.status}).`, 'success');
   } catch (error) {
-    showStatus(`Không thể tạo signature hoặc kết nối server: ${error.message}`, 'error');
+    showStatus(statusElement, `Không thể tạo X-Bogus hoặc kết nối server: ${error.message}`, 'error');
   } finally {
     sendButton.disabled = false;
+    sendButton.textContent = 'Gửi request';
   }
 });
 
-timestampInput.value = String(Date.now());
+async function restoreSession() {
+  try {
+    const response = await fetch('/api/session/status', {
+      credentials: 'same-origin',
+    });
+    const data = await readResponse(response);
+    showAuthenticated(Boolean(response.ok && data && data.authenticated));
+  } catch (error) {
+    showStatus(loginStatus, `Không thể kiểm tra session: ${error.message}`, 'error');
+  }
+}
+
 updateBodyVisibility();
+restoreSession();
