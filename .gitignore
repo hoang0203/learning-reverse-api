@@ -1,6 +1,7 @@
 # Environments & secrets
 .env
 .env.*
+!.env.example
 cookies.txt
 *.cookie
 *.session
