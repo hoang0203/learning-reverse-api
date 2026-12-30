@@ -9,6 +9,11 @@ cookies, one-time challenges, and request-body signing.
 > explicitly authorized to test.** The signing and browser checks in this
 > project are educational examples, not production security controls.
 
+> At each stage below, you can have an AI assistant read through this
+> repository's code and walk you through the relevant files step by step, so
+> you understand the underlying mechanics more deeply rather than just
+> copy-pasting commands.
+
 ## Learning paths
 
 | Branch | Focus |
@@ -63,6 +68,10 @@ $env:REVERSE_API_SECRET = "local-learning-secret"
 The easy-level server and Python clients read the secret from the environment.
 Do not put a real credential in source code or commit it to Git.
 
+> Before moving on, ask an AI assistant to read `server.js` and the client
+> scripts in this branch and explain, file by file, how the secret flows from
+> the environment variable into the signing logic.
+
 ## Level 1: Observe the HTTP request
 
 Open the demo page at [http://localhost:8003](http://localhost:8003), then use
@@ -83,6 +92,10 @@ DevTools:
 `Copy as fetch` is useful for reproducing a browser request, but it may not
 show cookies as an explicit header. The browser manages cookies separately;
 check the request in Network if you need to verify whether a cookie was sent.
+
+> If any observation here is unclear, have an AI assistant walk through the
+> corresponding frontend code in this repo with you step by step, rather than
+> guessing from the Network tab alone.
 
 ## Level 2: Recreate an HMAC request
 
@@ -107,6 +120,10 @@ python post_echo.py
 For the POST exercise, inspect how changing the JSON body changes the signing
 input. The body sent to the server must represent the same data that was used
 to calculate the signature.
+
+> This is a good point to have an AI assistant read `check_signature.py`
+> alongside the server's verification middleware and explain, step by step,
+> why a one-character change in the body invalidates the signature.
 
 ## Level 3: Explore sessions and one-time challenges
 
@@ -156,6 +173,20 @@ Use DevTools **Network** to inspect the login, challenge, and signed API
 requests. Compare the response body from the challenge with the values used
 when constructing the next request.
 
+> Ask an AI assistant to read the session, challenge, and signing code in
+> this branch together and explain, step by step, how the pieces (cookie,
+> nonce, timestamp, body hash) combine to authorize a single request.
+
+## Level 4: Real case with Accesstrade
+Switch to the hard-level branch:
+
+```powershell
+git switch practice-accesstrade
+```
+
+let AI read repos and guide you every steps
+
+
 ### Reproduce the hard-level requests in Python
 
 These clients log in and make requests using a shared `httpx.Client`, which
@@ -191,6 +222,10 @@ challenge for every attempt, including after a failed signature check.
 - **The hard-level page returns 403 in Edge:** This is a demo browser check.
   The project asks you to use another browser; the check is not a security
   boundary.
+
+> If you get stuck on any of these, have an AI assistant read the relevant
+> server route and your failing request side by side and explain, step by
+> step, where they diverge.
 
 ## Important limitations
 
