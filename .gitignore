@@ -1,0 +1,19 @@
+# Environments & secrets
+.env
+.env.*
+cookies.txt
+*.cookie
+*.session
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Node
+node_modules/
+
+# Editor/OS
+.vscode/
+.DS_Store

@@ -1,204 +1,139 @@
-# Reverse API Learning Lab
+# AccessTrade API Learning Lab
 
-A hands-on, local learning project for understanding how browser applications
-communicate with APIs and how to reproduce authorized requests in Python. Start
-with ordinary HTTP inspection, then move on to HMAC signatures, session
-cookies, one-time challenges, and request-body signing.
+This repository records a learning exercise about HTTP, browser redirects,
+cookies, and API authentication observed around AccessTrade.
 
-> **Use this project only against this local demo or systems you own or are
-> explicitly authorized to test.** The signing and browser checks in this
-> project are educational examples, not production security controls.
+## Client perspective: login is a black box
 
-## Learning paths
+These notes describe only what a client can observe: outgoing requests,
+incoming responses, status codes, headers, response content, and cookies the
+browser stores or sends. They make no assumptions about how the server stores
+sessions, validates credentials, or exchanges an authorization code internally.
 
-| Branch | Focus |
-| --- | --- |
-| `easy-level` | Inspect GET and POST requests, understand HMAC-SHA256, and recreate signed requests. |
-| `hard-level` | Follow a login/session-cookie flow, obtain a one-time nonce, and sign GET and POST requests with a demo `X-Bogus` value. |
+## Important: learning notes only
 
-The `main` branch contains this guide. Switch to a learning branch to get its
-server, browser UI, and client scripts.
+AccessTrade already provides a public Publisher API. For real integrations,
+use that documented API and its supported access key. The browser-login
+observations in this repository are only a lab exercise; they are not an
+implementation guide and should not be followed to automate or reproduce
+AccessTrade's live login flow.
 
-## Prerequisites
+- [Publisher API authentication](https://developers.accesstrade.vn/api-publisher-vietnamese/authentication.md)
+- [Publisher campaigns API](https://developers.accesstrade.vn/api-publisher-vietnamese/lay-danh-sach-campaigns.md)
 
-- Git
-- Node.js 18 or newer
-- Python 3.10 or newer
-- A browser with DevTools (Chrome or Firefox recommended)
+The documented Publisher API uses:
 
-## Get the project
-
-```powershell
-git clone https://github.com/hoang0203/learning-reverse-api.git
-cd learning-reverse-api
-git switch easy-level
+```http
+Authorization: Token <access_key>
 ```
 
-Use the `hard-level` branch instead when you are ready for the session-cookie
-exercise.
+Do not confuse that documented API credential with a browser session cookie or
+the Bearer authorization header observed on a separate portal API host.
 
-## Start the easy-level demo
+## Concepts observed
 
-In PowerShell, open a terminal in the project directory and set a local
-practice secret. Keep this terminal open while the server is running:
+The redacted browser capture was useful for learning these general concepts:
 
-```powershell
-$env:REVERSE_API_SECRET = "local-learning-secret"
-npm install
-npm start
-```
+- A page can start an OAuth authorization flow before the user enters credentials.
+- `302` and `Location` show navigation between the app, identity provider, and
+  callback; a `200` response alone does not prove authentication completed.
+- Cookies may be set before login for pre-authentication flow state. Their
+  presence does not mean the user is authenticated, and cookie scope determines
+  which hosts receive them.
+- Third-party analytics cookies are distinct from authentication state.
+- Static assets such as JavaScript, CSS, images, and locale JSON are not
+  necessarily business API endpoints.
+- A portal API may use a bearer authorization header, while a separately
+  documented public API can use a different credential scheme.
+- A `401` response without authorization and a `200` response in an
+  authenticated browser are useful observations, but do not reveal the
+  server's internal session implementation.
 
-The server listens at [http://localhost:8003](http://localhost:8003).
+## Client-side OAuth state verification notes
 
-In a second PowerShell terminal, create a Python environment, install the
-client dependency, and set the same practice secret:
+A follow-up DevTools debugging pass confirmed that the initial redirect to
+`/oauth/authorize` is not solely a server-side 302 chain; in the observed
+SPA build, client-side JavaScript constructs the authorization URL and
+generates the `state` parameter locally.
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-$env:REVERSE_API_SECRET = "local-learning-secret"
-```
+- **Eliminating non-auth assets:** Static and auxiliary resources seen during
+  inspection — such as `googletagmanager.com/gtm.js` and
+  `pub2.accesstrade.vn/manifest.json` — do not generate OAuth state.
+- **Locating the bundle:** Searching only `main.*.js` missed the literal
+  redirect string. Enabling Event Listener Breakpoints for `beforeunload` on
+  the portal side paused navigation and surfaced `n.sso_login` in the Call
+  Stack inside the dynamic webpack chunk `35.daba14f83ae41dd3f587.js`
+  (note that chunk filenames and hashes are build-specific and may disappear
+  from DevTools Sources after navigating to another origin such as
+  `id.accesstrade.vn/login`).
+- **Inspecting `sso_login` and `randomStr`:** Inside `35.daba14f83ae41dd3f587.js`,
+  `n.prototype.sso_login` assembles the `redirect_uri`
+  (`/auth/login-sso?callback_url=...&lang=vi`) and assigns
+  `window.location.href` with `client_id`, `scope=user_info`,
+  `response_type=code`, `redirect_uri`, and `&state=` appended from
+  `this.randomStr(64)`.
+- **Randomness properties:** `n.prototype.randomStr(l)` builds a 64-character
+  alphanumeric string (A-Z, a-z, 0-9) using `Math.random()` in the
+  browser — with no server-issued nonce, cryptographic signature, or CSPRNG
+  guarantee observed on the client.
 
-The easy-level server and Python clients read the secret from the environment.
-Do not put a real credential in source code or commit it to Git.
+## Observed request sequence
 
-## Level 1: Observe the HTTP request
+These are requests and responses observed by the client in DevTools. Query and
+payload values are intentionally omitted; analytics and static-resource
+requests may appear in a different order on another page load.
 
-Open the demo page at [http://localhost:8003](http://localhost:8003), then use
-DevTools:
+1. The browser sends `GET https://pub2.accesstrade.vn/`; the response is `200`
+   and has no `Set-Cookie` header.
+2. While the page loads, third-party responses set tracking cookies such as
+   `test_cookie` on `doubleclick.net` and `fr` on `facebook.com`. These are not
+   AccessTrade login cookies.
+3. The page initiates `GET id.accesstrade.vn/oauth/authorize` with OAuth
+   parameters. The response is `302` to `/login` and sets `SESSION`. This
+   happens before credentials are entered.
+4. `GET id.accesstrade.vn/login` returns `200`; the request includes `SESSION`
+   and the response sets `redirect_uri`.
+5. A logo-resource request has a `Location` pointing to the logo image and
+   also returns `Set-Cookie: redirect_uri`. This is a separate resource
+   request, not evidence of login.
+6. After the form is submitted, `POST id.accesstrade.vn/login` returns `302`
+   to the identity-provider host and sets `SESSION`. This status alone does
+   not prove authentication succeeded.
+7. `GET` to the identity-provider root returns `302` to
+   `pub2.accesstrade.vn/auth/login-sso`; the response sets
+   `last_redirect_time`.
+8. `GET /auth/login-sso` on `pub2` returns HTML `200` with no observed
+   `Set-Cookie`. The request does not send the host-only cookie from
+   `id.accesstrade.vn`.
+9. Another `/oauth/authorize` request follows; its response is `302` back to
+   the `/auth/login-sso` callback with `code` and `state` parameters.
+10. The callback `GET /auth/login-sso` returns `200`; no `Set-Cookie` was
+    observed in that response. This does not reveal how the backend processes
+    or exchanges the authorization code.
+11. After the portal loads, `GET pub2-api.accesstrade.vn/v1/publisher/core/info`
+    returns JSON `200`, and the request has an `Authorization: Bearer ...`
+    header. Opening the same endpoint directly in an incognito profile
+    returns `401` with a missing access-type message.
+12. `GET /assets/i18n/vi.json` returns JSON `200`; it is a locale resource,
+    not evidence of an authentication API.
+13. `POST /v1/product_link/` returns JSON `200`. This is a separate business
+    request and should not be used as a login test because a POST can perform
+    an action.
 
-1. Select the **Network** panel and perform an action in the page that sends an
-   API request.
-2. Record the request method, URL and path, query parameters, request headers,
-   body, status code, and response. Do not assume a header is unnecessary
-   until you have tested it.
-3. Send the same action twice and compare the requests. Identify values that
-   stay constant and values that change.
-4. Change one input at a time and observe its effect on the request and
-   response.
-5. Use **Initiator** to locate the code that sent the request. In **Sources**,
-   set a breakpoint and step through the client logic.
+**What remains unknown:** how the server validates sessions internally, where
+the portal obtains or stores the Bearer token, and how the backend processes
+the authorization code. Do not infer these details from status codes, cookie
+names, or redirects alone.
 
-`Copy as fetch` is useful for reproducing a browser request, but it may not
-show cookies as an explicit header. The browser manages cookies separately;
-check the request in Network if you need to verify whether a cookie was sent.
+These notes intentionally omit all cookie values, bearer tokens, authorization
+codes, OAuth state values, credentials, and personal response data. Never
+commit or share those values. Treat any exposed session or bearer token as
+compromised and revoke it.
 
-## Level 2: Recreate an HMAC request
+## Scope
 
-The easy-level branch protects these endpoints with HMAC-SHA256:
-
-- `GET /api/secret-data`
-- `POST /api/echo-signed`
-
-Follow the client code and compare the signing input with the request. For this
-demo, the signature depends on the shared secret and a canonical string
-containing the method, path, timestamp, and body. The exact path and body
-serialization matter.
-
-Try the Python clients on `easy-level`:
-
-```powershell
-python check_signature.py
-python get_secret_data.py
-python post_echo.py
-```
-
-For the POST exercise, inspect how changing the JSON body changes the signing
-input. The body sent to the server must represent the same data that was used
-to calculate the signature.
-
-## Level 3: Explore sessions and one-time challenges
-
-Switch to the hard-level branch:
-
-```powershell
-git switch hard-level
-```
-
-This branch's Node server loads `REVERSE_API_SECRET` from a project-root
-`.env` file using `dotenv`. Create that file with a local-only value:
-
-```text
-REVERSE_API_SECRET=local-learning-secret
-```
-
-The hard-level `.gitignore` excludes `.env`; keep the real value out of Git.
-Install dependencies and run the server:
-
-```powershell
-npm install
-npm start
-```
-
-For Python, create and activate an environment if you have not already, then
-install this branch's dependencies:
-
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-The hard-level Python clients load the same `.env` file. The browser UI and
-server demonstrate this sequence:
-
-1. The browser submits the shared secret to `POST /api/session/login`.
-2. On success, the server creates a session and sends an `HttpOnly` cookie.
-   The browser stores and sends it automatically for same-origin requests.
-3. `GET /api/session/challenge` returns a random nonce and its expiry.
-4. The client signs a request using the nonce, method, exact path, timestamp,
-   and compact JSON body.
-5. The server verifies the session, timestamp, one-time nonce, and request
-   hash before returning data.
-
-Use DevTools **Network** to inspect the login, challenge, and signed API
-requests. Compare the response body from the challenge with the values used
-when constructing the next request.
-
-### Reproduce the hard-level requests in Python
-
-These clients log in and make requests using a shared `httpx.Client`, which
-keeps the session cookie between calls:
-
-```powershell
-python post_login.py
-python get_data.py
-python post_echo.py
-```
-
-`get_data.py` signs `GET /api/session/secret-data`. `post_echo.py` signs a
-sample JSON body and sends it to `POST /api/session/echo-signed`; the endpoint
-returns the parsed body so you can compare what you sent with what the server
-received.
-
-Each challenge nonce is short-lived and can be used once. Fetch a fresh
-challenge for every attempt, including after a failed signature check.
-
-## Troubleshooting
-
-- **Login returns 401:** Check that the secret submitted to the server matches
-  `REVERSE_API_SECRET`.
-- **Challenge returns 401:** The request needs the session cookie issued by a
-  successful login. In Python, use the same `httpx.Client` for login and the
-  challenge request.
-- **Signed request returns 401:** Fetch a new challenge, then check the exact
-  method, path, timestamp units, nonce, and body serialization. A different
-  path or body produces a different hash.
-- **The browser request works but a standalone Python request does not:** A
-  separate request does not automatically share the browser's cookie. Log in
-  and call the API with one persistent client session.
-- **The hard-level page returns 403 in Edge:** This is a demo browser check.
-  The project asks you to use another browser; the check is not a security
-  boundary.
-
-## Important limitations
-
-- The hard-level `X-Bogus` value is a custom SHA-256 demo hash. It is not
-  encryption, it is not keyed authentication, and it is not a third-party
-  provider's algorithm.
-- The Edge check relies on browser request metadata that can be spoofed.
-- The shared secret is visible in the browser's login request during this
-  local exercise. Do not reuse a real credential.
-- This project is intentionally simplified for learning. Do not use it as a
-  template for production authentication or security decisions.
+Use the official Publisher API for authorized work. Keep browser inspection
+limited to learning protocol concepts, and do not replay captured cookies,
+tokens, authorization codes, or private portal requests against the live
+service. For hands-on request reproduction, use a local application or a
+test environment you control.
