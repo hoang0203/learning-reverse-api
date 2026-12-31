@@ -20,11 +20,12 @@ cookies, one-time challenges, and request-body signing.
 | --- | --- |
 | `easy-level` | Inspect GET and POST requests, understand HMAC-SHA256, and recreate signed requests. |
 | `hard-level` | Follow a login/session-cookie flow, obtain a one-time nonce, and sign GET and POST requests with a demo `X-Bogus` value. |
+| `practice-accesstrade` | Inspect the Login flow, and try to reverse it. |
 
 The `main` branch contains this guide. Switch to a learning branch to get its
 server, browser UI, and client scripts.
 
-## Prerequisites
+## Prerequisites (based on each branch)
 
 - Git
 - Node.js 18 or newer
@@ -41,6 +42,7 @@ git switch easy-level
 
 Use the `hard-level` branch instead when you are ready for the session-cookie
 exercise.
+Use the `practice-accesstrade` branch if you want to jump in a real challenge.
 
 ## Start the easy-level demo
 
@@ -184,7 +186,7 @@ Switch to the hard-level branch:
 git switch practice-accesstrade
 ```
 
-let AI read repos and guide you every steps
+let AI read this repos and guide you every steps
 
 
 ### Reproduce the hard-level requests in Python
