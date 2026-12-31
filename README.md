@@ -1,7 +1,7 @@
 # Reverse API Learning Demo
 
-A local learning project for observing HTTP requests, recreating HMAC-signed
-requests with Python, and then exploring a session-cookie flow.
+A local learning project for exploring a session-cookie flow and recreating
+signed requests with Python.
 
 ## Requirements
 
@@ -36,50 +36,12 @@ py -m venv venv
 pip install -r requirements.txt
 ```
 
-The hard-level Python clients load the same `.env` file. For scripts that do
-not load `.env`, set `$env:REVERSE_API_SECRET` in that terminal.
+The Python clients load the same `.env` file. For scripts that do not load
+`.env`, set `$env:REVERSE_API_SECRET` in that terminal.
 
-## Easy-level: observe and reproduce HMAC requests
+## Session cookie and X-Bogus demo
 
-The easy-level branch walks through this flow:
-
-1. Open the demo page and use DevTools **Network** to capture a successful
-   `GET /api/secret-data` request.
-2. Record its method, full URL, query string if any, request headers, body
-   (GET has none here), status, and response. Initially, do not assume which
-   headers can be omitted.
-3. Compare two requests with the same inputs. Notice which changing headers
-   affect the result and which do not.
-4. Change only the timestamp, then only the shared secret, then the URL. Check
-   how the signature and server response change.
-5. Follow the request's **Initiator** and call stack in DevTools. Step through
-   the client code to observe HMAC-SHA256 and how the output bytes become hex.
-6. Recreate the captured GET signature locally with `check_signature.py`.
-7. Send a fresh GET using `get_secret_data.py`, then a signed POST using
-   `post_echo.py`. The POST body must match the JSON string used in the signing
-   input.
-
-These scripts are from the `easy-level` branch. Switch to that branch before
-running them:
-
-```powershell
-git switch easy-level
-```
-
-Example:
-
-```powershell
-python check_signature.py
-python get_secret_data.py
-python post_echo.py
-```
-
-Set `REVERSE_API_SECRET` in the Python terminal first. The signature-check
-script prompts for the timestamp and signature from the same captured request.
-
-## Hard-level: session cookie and X-Bogus demo
-
-The browser UI demonstrates a separate flow:
+The browser UI demonstrates this flow:
 
 1. Enter the shared secret once. The server validates it and issues an
    `HttpOnly`, `SameSite=Strict` session cookie.
@@ -100,7 +62,7 @@ This project is for local learning, not production authentication.
 
 ### Explore a signed POST with Python
 
-Use the browser's hard-level UI and DevTools **Network** to inspect a successful
+Use the browser's UI and DevTools **Network** to inspect a successful
 `POST /api/session/echo-signed` request:
 
 1. Note the request method, exact path, JSON body, and the `X-Nonce`,
@@ -109,10 +71,29 @@ Use the browser's hard-level UI and DevTools **Network** to inspect a successful
 2. Follow the request in `public/app.js` and observe that the signing message
    joins the nonce, method, exact path, timestamp, and compact JSON body with
    newline characters.
-3. Run `python post_echo.py`. It logs in, keeps the session cookie in one
+3. Open the **Sources** panel, find `public/app.js`, and click the line number
+   next to the signing function to set a breakpoint. Trigger the POST from the
+   page UI; execution will pause right there, with the current scope's
+   variables visible in the **Scope** pane on the right.
+4. With execution paused, use these DevTools stepping controls to move through
+   the code one piece at a time:
+
+   | Key | Action | What it does here |
+   | --- | --- | --- |
+   | `F8` | Resume script execution | Runs the code until the next breakpoint (or to completion if none). Use it once you've seen enough at the current pause point. |
+   | `F10` | Step over next function call | Executes the current line and moves to the next one *without* diving into any function it calls. Good for skipping past helper code you already understand (e.g. `JSON.stringify`). |
+   | `F11` | Step into next function call | Executes the current line and, if it calls a function, follows execution *inside* that function. Use this on the line that actually computes the SHA-256 hash, so you can watch the nonce, method, path, timestamp, and body get concatenated. |
+   | `Shift+F11` | Step out of current function | Finishes running the rest of the current function and pauses right after it returns to the caller. Use it once you've seen what you need inside a function and want to pop back up a level. |
+
+   A practical path through the signing code: `F10` over setup lines until you
+   reach the call that builds the signing string, `F11` into it to watch the
+   newline-joined string get assembled, then `Shift+F11` to return to the
+   caller once you've inspected it, and `F8` to let the request actually go
+   out.
+5. Run `python post_echo.py`. It logs in, keeps the session cookie in one
    `httpx.Client`, obtains a fresh nonce, signs a sample JSON body, and sends
    that same body to the echo endpoint.
-4. Confirm the response is HTTP 200 and that `youSent` matches the sample body.
+6. Confirm the response is HTTP 200 and that `youSent` matches the sample body.
    Change the `BODY` value in `post_echo.py` and compare the request and echoed
    response.
 
