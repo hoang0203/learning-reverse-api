@@ -79,9 +79,11 @@ generates the `state` parameter locally.
 
 ## Observed request sequence
 
-These are requests and responses observed by the client in DevTools. Query and
-payload values are intentionally omitted; analytics and static-resource
-requests may appear in a different order on another page load.
+These are requests and responses observed by the client in DevTools. Before doing 
+things below, remember to turn on 2 options keep log and disable cache, because 
+this flow can refresh data. So, It will remove old requests, if you don't choose 
+keep log. Query and payload values are intentionally omitted; analytics and 
+static-resource requests may appear in a different order on another page load.
 
 1. The browser sends `GET https://pub2.accesstrade.vn/`; the response is `200`
    and has no `Set-Cookie` header.
@@ -90,7 +92,8 @@ requests may appear in a different order on another page load.
    AccessTrade login cookies.
 3. The page initiates `GET id.accesstrade.vn/oauth/authorize` with OAuth
    parameters. The response is `302` to `/login` and sets `SESSION`. This
-   happens before credentials are entered.
+   happens before credentials are entered. (this will send your credentials 
+   via form object's funtion).
 4. `GET id.accesstrade.vn/login` returns `200`; the request includes `SESSION`
    and the response sets `redirect_uri`.
 5. A logo-resource request has a `Location` pointing to the logo image and
@@ -105,8 +108,14 @@ requests may appear in a different order on another page load.
 8. `GET /auth/login-sso` on `pub2` returns HTML `200` with no observed
    `Set-Cookie`. The request does not send the host-only cookie from
    `id.accesstrade.vn`.
-9. Another `/oauth/authorize` request follows; its response is `302` back to
-   the `/auth/login-sso` callback with `code` and `state` parameters.
+9. Another `/oauth/authorize` request follows (this trigger because of 
+   Angular file in `/auth/login-sso` response, this file is 
+   `35.daba14f83ae41dd3f587.js`); its response is `302` back to the 
+   `/auth/login-sso` callback with `code` and `state` parameters. These 
+   state and code will be created in `35.daba14f83ae41dd3f587.js` file. 
+   You have to use debugger and choose the function beforerunload (go 
+   to Source tab in devtools > expand Event listener breakpoints group 
+   in the right panel > expand Load group and choose beforerunload option).
 10. The callback `GET /auth/login-sso` returns `200`; no `Set-Cookie` was
     observed in that response. This does not reveal how the backend processes
     or exchanges the authorization code.
